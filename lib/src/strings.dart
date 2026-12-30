@@ -37,6 +37,11 @@ const copy = <String, String>{
   'staffQrDenied': '登录未完成，请确认会员码有效且有本店员工权限|Login failed. Check your member code and staff access.|登入未完成，請確認會員碼有效且有本店員工權限|เข้าสู่ระบบไม่ได้ โปรดตรวจสอบรหัสสมาชิกและสิทธิ์พนักงาน',
 
   'togetherAdmissionClose': '关闭|Close|關閉|ปิด',
+  'togetherAdmissionSeat': '座位|Seat|座位|ที่นั่ง',
+  'togetherAdmissionTime': '核销时间|Admitted at|核銷時間|เวลาเข้างาน',
+  'togetherAdmissionTicket': '票号|Ticket|票號|เลขบัตร',
+  'togetherAdmissionNoTable': '桌位待确认，请先联系门店安排座位。|Confirm the table with the venue before admitting.|桌位待確認，請先聯絡門店安排座位。|โปรดยืนยันที่นั่งกับร้านก่อนให้เข้าร่วมงาน',
+  'togetherAdmissionInvalid': '入场码不可用，请核对场次并让顾客刷新票面。|Ticket unavailable. Check the event and ask the guest to refresh the ticket.|入場碼不可用，請核對場次並請顧客重新整理票面。|ใช้บัตรไม่ได้ โปรดตรวจสอบรอบและขอให้ลูกค้ารีเฟรชบัตร',
   'togetherAdmission': '活动入场|Event admission|活動入場|เข้างาน',
   'togetherAdmissionHelp': '扫描顾客活动入场码，确认核销后放行。|Scan the guest’s event ticket and admit only after confirmation.|掃描顧客活動入場碼，確認核銷後放行。|สแกนบัตรเข้างานและให้เข้าหลังยืนยันสำเร็จ',
   'togetherAdmissionSuccess':

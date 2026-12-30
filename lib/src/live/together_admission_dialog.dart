@@ -7,6 +7,7 @@ import '../scan_icon.dart';
 import '../auth/staff_auth_controller.dart';
 import '../hardware/scanner_input.dart';
 import '../strings.dart';
+import '../network/ccsop_client.dart';
 import 'together_admission.dart';
 
 class TogetherAdmissionDialog extends StatefulWidget {
@@ -31,7 +32,8 @@ class _TogetherAdmissionDialogState extends State<TogetherAdmissionDialog>
   StreamSubscription<String>? scanner;
   Timer? debounce;
   TogetherAdmission? receipt;
-  bool busy = false, failed = false, foreground = true;
+  bool busy = false, foreground = true;
+  String? failure;
   int epoch = 0;
   String t(String key) => tr(widget.language, key);
   bool get allowed =>
@@ -55,7 +57,12 @@ class _TogetherAdmissionDialogState extends State<TogetherAdmissionDialog>
         }
       },
       onError: (Object _) {
-        if (mounted && foreground) setState(() => failed = true);
+        if (mounted && foreground && !busy) {
+          setState(() {
+            receipt = null;
+            failure = 'togetherAdmissionFailed';
+          });
+        }
       },
     );
   }
@@ -68,7 +75,7 @@ class _TogetherAdmissionDialogState extends State<TogetherAdmissionDialog>
       setState(() {
         receipt = null;
         busy = false;
-        failed = false;
+        failure = null;
       });
     }
   }
@@ -85,10 +92,10 @@ class _TogetherAdmissionDialogState extends State<TogetherAdmissionDialog>
     code.clear();
     setState(() {
       receipt = null;
-      failed = false;
+      failure = null;
     });
     if (!TogetherAdmission.codePattern.hasMatch(value)) {
-      setState(() => failed = true);
+      setState(() => failure = 'togetherAdmissionInvalid');
       return;
     }
     final current = ++epoch, session = widget.auth.session;
@@ -101,8 +108,18 @@ class _TogetherAdmissionDialogState extends State<TogetherAdmissionDialog>
     try {
       final result = await widget.auth.consumeTogetherAdmission(value);
       if (valid()) setState(() => receipt = result);
+    } on CcsopFailure catch (error) {
+      if (valid()) {
+        setState(
+          () => failure = switch (error.code) {
+            'PARTY_ALLOCATION_REQUIRED' => 'togetherAdmissionNoTable',
+            'TOGETHER_ADMISSION_NOT_USABLE' => 'togetherAdmissionInvalid',
+            _ => 'togetherAdmissionFailed',
+          },
+        );
+      }
     } catch (_) {
-      if (valid()) setState(() => failed = true);
+      if (valid()) setState(() => failure = 'togetherAdmissionFailed');
     } finally {
       if (valid()) {
         setState(() => busy = false);
@@ -149,16 +166,14 @@ class _TogetherAdmissionDialogState extends State<TogetherAdmissionDialog>
               keyboardType: TextInputType.none,
               autocorrect: false,
               enableSuggestions: false,
-              decoration: const InputDecoration(
-                prefixIcon: ScanIcon(),
-              ),
+              decoration: const InputDecoration(prefixIcon: ScanIcon()),
               onSubmitted: (value) => unawaited(scan(value.trim())),
               onEditingComplete: () {},
               onChanged: (value) {
                 debounce?.cancel();
                 setState(() {
                   receipt = null;
-                  failed = false;
+                  failure = null;
                 });
                 if (TogetherAdmission.codePattern.hasMatch(value.trim())) {
                   debounce = Timer(
@@ -170,21 +185,55 @@ class _TogetherAdmissionDialogState extends State<TogetherAdmissionDialog>
             ),
             const SizedBox(height: 16),
             if (busy) const LinearProgressIndicator(),
-            if (failed) Text(t('togetherAdmissionFailed')),
-            if (receipt != null) ...[
+            if (failure != null)
+              Text(
+                t(failure!),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.error,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            if (receipt case final ticket?) ...[
               Text(
                 t(
-                  receipt!.replayed
+                  ticket.replayed
                       ? 'togetherAdmissionRepeated'
                       : 'togetherAdmissionSuccess',
                 ),
-                style: const TextStyle(
+                style: TextStyle(
+                  color: ticket.replayed
+                      ? Colors.orange.shade800
+                      : Colors.green.shade700,
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              Text(receipt!.bookingRef),
-              Text(receipt!.usedAt.toLocal().toString()),
+              const SizedBox(height: 8),
+              if (ticket.theme != null)
+                Text(
+                  ticket.theme!,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              if (ticket.assignedTable != null)
+                Text(
+                  [
+                    ticket.assignedTable!,
+                    if (ticket.seatIndex != null)
+                      "${t('togetherAdmissionSeat')} ${ticket.seatIndex! + 1}",
+                  ].join(' · '),
+                  style: const TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Text(
+                "${t('togetherAdmissionTime')} ${ticket.usedAt.toLocal().toString().split('.').first}",
+              ),
+              Text(
+                "${t('togetherAdmissionTicket')} ${ticket.bookingRef}",
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ],
           ],
         ),

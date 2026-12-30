@@ -22,6 +22,9 @@ Map<String, dynamic> receipt({
     'partyRef': 'party-1',
     'employeeRef': 'E00000000001',
     'releasedCents': '10000',
+    'theme': '周五卡颜派对',
+    'assignedTable': 'V2',
+    'seatIndex': 2,
     'usedAt': '2026-10-04T12:00:00.000Z',
     'replayed': replayed,
   },
@@ -85,6 +88,15 @@ void main() {
       ),
       throwsFormatException,
     );
+    final legacy = receipt();
+    (legacy['result'] as Map)
+      ..remove('theme')
+      ..remove('assignedTable')
+      ..remove('seatIndex');
+    expect(
+      TogetherAdmission.parse(legacy, storeRef: 'test-store').assignedTable,
+      isNull,
+    );
     final invalid = receipt();
     (invalid['result'] as Map)['releasedCents'] = '-1';
     expect(
@@ -115,6 +127,8 @@ void main() {
         find.text(tr(UiLanguage.zh, 'togetherAdmissionSuccess')),
         findsOneWidget,
       );
+      expect(find.text('周五卡颜派对'), findsOneWidget);
+      expect(find.text('V2 · 座位 3'), findsOneWidget);
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
         isEmpty,

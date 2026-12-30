@@ -1,5 +1,14 @@
 class TogetherAdmission {
-  TogetherAdmission._(this.bookingRef, this.usedAt, this.replayed);
+  TogetherAdmission._(
+    this.bookingRef,
+    this.usedAt,
+    this.replayed,
+    this.theme,
+    this.assignedTable,
+    this.seatIndex,
+  );
+  final String? theme, assignedTable;
+  final int? seatIndex;
   final String bookingRef;
   final DateTime usedAt;
   final bool replayed;
@@ -26,6 +35,20 @@ class TogetherAdmission {
         !RegExp(r'^(0|[1-9][0-9]{0,17})$').hasMatch(r['releasedCents'])) {
       throw const FormatException('Invalid admission scope');
     }
-    return TogetherAdmission._(r['bookingRef'], used, r['replayed']);
+    final theme = r['theme'], table = r['assignedTable'], seat = r['seatIndex'];
+    if ((theme != null && theme is! String) ||
+        (table != null && (table is! String || table.trim().isEmpty)) ||
+        (seat != null &&
+            (table == null || seat is! int || seat < 0 || seat >= 100))) {
+      throw const FormatException('Invalid admission position');
+    }
+    return TogetherAdmission._(
+      r['bookingRef'],
+      used,
+      r['replayed'],
+      theme,
+      table,
+      seat,
+    );
   }
 }
