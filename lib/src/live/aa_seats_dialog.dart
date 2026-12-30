@@ -46,26 +46,31 @@ class AaSeatsDialog extends StatelessWidget {
                 spacing: 12,
                 runSpacing: 12,
                 children: List.generate(party.capacity, (i) {
-                  final member = i < party.participants.length
-                      ? party.participants[i]
-                      : null;
+                  final member = party.bySeat[i];
+                  final held = party.reservedSeats.contains(i);
                   final photo = member?['avatarBase64'];
-                  final gender = member?['gender'];
+                  final gender = member != null
+                      ? member['gender']
+                      : party.maleSeats == null
+                      ? null
+                      : i < party.maleSeats!
+                      ? 1
+                      : 2;
                   final placeholder = Icon(
-                    gender == 1
+                    held
+                        ? Icons.schedule
+                        : gender == 1
                         ? Icons.male
                         : gender == 2
                         ? Icons.female
-                        : member != null
-                        ? Icons.person_outline
-                        : i < (party.capacity + 1) ~/ 2
-                        ? Icons.male
-                        : Icons.female,
+                        : Icons.person_outline,
                   );
                   return SizedBox(
+                    key: ValueKey('aa-seat-${i + 1}'),
                     width: party.capacity <= 8 ? 112 : 88,
                     child: Column(
                       children: [
+                        Text('#${i + 1}', style: const TextStyle(fontSize: 12)),
                         Container(
                           width: 52,
                           height: 52,
@@ -86,8 +91,10 @@ class AaSeatsDialog extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          member?['name'] as String? ??
-                              text('空位', 'Available', '空位', 'ว่าง'),
+                          held
+                              ? text('付款中', 'Paying', '付款中', 'รอชำระ')
+                              : member?['name'] as String? ??
+                                    text('空位', 'Available', '空位', 'ว่าง'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -103,6 +110,16 @@ class AaSeatsDialog extends StatelessWidget {
                   );
                 }),
               ),
+              if (party.unnumbered.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  text('未编座号', 'No seat number', '未編座號', 'ยังไม่มีเลขที่นั่ง'),
+                ),
+                for (final member in party.unnumbered)
+                  Text(
+                    "${member['name']} · ${member['admitted'] == true ? text('已入场', 'Admitted', '已入場', 'เข้างานแล้ว') : text('待入场', 'Expected', '待入場', 'รอเข้างาน')}",
+                  ),
+              ],
               const SizedBox(height: 20),
               Text(
                 text(

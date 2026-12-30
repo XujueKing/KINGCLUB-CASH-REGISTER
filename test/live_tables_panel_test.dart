@@ -110,15 +110,17 @@ void main() {
     table['session'] = null;
     table['tableName'] = '888';
     table['tableMode'] = 'aa';
-    table['aaParty'] = {
+    table['aaParty'] = <String, dynamic>{
       'partyRef': 'party',
       'capacity': 8,
+      'maleSeats': 6,
+      'reservedSeats': [1],
       'confirmedCount': 1,
       'admittedCount': 0,
       'participants': [
         {
           'name': '报名会员',
-          'seatIndex': 0,
+          'seatIndex': 5,
           'gender': 1,
           'avatarBase64': null,
           'admitted': false,
@@ -151,13 +153,38 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('table-members-open')));
     await tester.pumpAndSettle();
     expect(find.text('总席位 8 · 已占座 1 · 已入场 0'), findsOneWidget);
-    expect(find.text('报名会员'), findsOneWidget);
+    Finder seat(int n) => find.byKey(ValueKey('aa-seat-$n'));
+    expect(
+      find.descendant(of: seat(6), matching: find.text('报名会员')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: seat(2), matching: find.text('付款中')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: seat(5), matching: find.byIcon(Icons.male)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: seat(7), matching: find.byIcon(Icons.female)),
+      findsOneWidget,
+    );
     expect(auth.openingReads, 0);
     table['aaParty']['admittedCount'] = 1;
+    table['aaParty']['maleSeats'] = null;
     table['aaParty']['participants'][0]['admitted'] = true;
     await tester.tap(find.text('刷新'));
     await tester.pumpAndSettle();
     expect(find.text('总席位 8 · 已占座 1 · 已入场 1'), findsOneWidget);
+    expect(
+      find.descendant(of: seat(6), matching: find.text('已入场')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: seat(1), matching: find.byIcon(Icons.person_outline)),
+      findsOneWidget,
+    );
     expect(auth.openingReads, 0);
     expect(tester.takeException(), isNull);
   });

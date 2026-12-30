@@ -34,6 +34,7 @@ class _OrderHistoryPanelState extends State<OrderHistoryPanel> {
   String status = 'all', selected = '';
   Map<String, dynamic>? data;
   int page = 0, generation = 0;
+  int businessDayStartMinutes = 360;
   bool busy = false, printing = false;
   String? error;
   String get scope =>
@@ -42,9 +43,14 @@ class _OrderHistoryPanelState extends State<OrderHistoryPanel> {
   String l(String zh, String en, String tw, String th) =>
       [zh, en, tw, th][widget.language.index];
   DateTime get today {
-    final now = DateTime.now().toUtc().add(const Duration(hours: 2));
+    final now = DateTime.now().toUtc().add(
+      Duration(minutes: 480 - businessDayStartMinutes),
+    );
     return DateTime(now.year, now.month, now.day);
   }
+
+  String get cutoff =>
+      '${(businessDayStartMinutes ~/ 60).toString().padLeft(2, '0')}:${(businessDayStartMinutes % 60).toString().padLeft(2, '0')}';
 
   String day(DateTime value) => value.toIso8601String().substring(0, 10);
   String money(dynamic cents) =>
@@ -79,8 +85,7 @@ class _OrderHistoryPanelState extends State<OrderHistoryPanel> {
   void authChanged() {
     if (loadedScope == scope) return;
     loadedScope = scope;
-    generation++;
-    data = null;
+    page = 0;
     selected = '';
     if (mounted) unawaited(load());
   }
@@ -95,12 +100,19 @@ class _OrderHistoryPanelState extends State<OrderHistoryPanel> {
     super.dispose();
   }
 
-  Future<void> load() async {
-    final request = ++generation, identity = scope;
+  void startQuery() {
+    generation++;
     setState(() {
+      data = null;
       busy = true;
       error = null;
     });
+  }
+
+  Future<void> load() async {
+    debounce?.cancel();
+    startQuery();
+    final request = generation, identity = scope;
     try {
       final result = await widget.auth.readOrderHistory(
         from: day(from),
@@ -110,6 +122,16 @@ class _OrderHistoryPanelState extends State<OrderHistoryPanel> {
         page: page,
       );
       if (!mounted || request != generation || scope != identity) return;
+      // The first response supplies the store cutoff. It can change which
+      // business date "Today" means during the early hours.
+      final wasToday = from == to && from == today;
+      businessDayStartMinutes = result['businessDayStartMinutes'] as int;
+      if (wasToday && from != today) {
+        from = to = today;
+        page = 0;
+        await load();
+        return;
+      }
       setState(() {
         data = result;
         if (!orders.any((o) => o['orderRef'] == selected))
@@ -132,7 +154,6 @@ class _OrderHistoryPanelState extends State<OrderHistoryPanel> {
   }
 
   void changeDates(DateTime first, DateTime last) {
-    debounce?.cancel();
     setState(() {
       from = first;
       to = last;
@@ -431,7 +452,6 @@ class _OrderHistoryPanelState extends State<OrderHistoryPanel> {
                         ],
                         onChanged: (s) {
                           if (s == null) return;
-                          debounce?.cancel();
                           setState(() {
                             status = s;
                             page = 0;
@@ -461,7 +481,6 @@ class _OrderHistoryPanelState extends State<OrderHistoryPanel> {
                         onPressed: () {
                           search.clear();
                           page = 0;
-                          debounce?.cancel();
                           unawaited(load());
                         },
                         icon: const Icon(Icons.close, size: 18),
@@ -478,20 +497,30 @@ class _OrderHistoryPanelState extends State<OrderHistoryPanel> {
                     ),
                     onChanged: (_) {
                       debounce?.cancel();
-                      debounce = Timer(const Duration(milliseconds: 350), () {
-                        page = 0;
-                        unawaited(load());
-                      });
+                      page = 0;
+                      startQuery();
+                      debounce = Timer(const Duration(milliseconds: 350), load);
                     },
                   ),
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    '${day(from)} 06:00 — ${day(to.add(const Duration(days: 1)))} 06:00',
+                  child: DefaultTextStyle(
                     style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF858B83),
+                      fontSize: 13,
+                      color: Color(0xFF667267),
+                    ),
+                    child: Row(
+                      children: [
+                        Text(
+                          '${day(from)} $cutoff — ${day(to.add(const Duration(days: 1)))} $cutoff',
+                        ),
+                        const Spacer(),
+                        if (data != null)
+                          Text(
+                            '${l('共', 'Total', '共', 'ทั้งหมด')} ${data!['totalCount']} ${l('笔', 'orders', '筆', 'รายการ')}',
+                          ),
+                      ],
                     ),
                   ),
                 ),
@@ -540,7 +569,9 @@ class _OrderHistoryPanelState extends State<OrderHistoryPanel> {
                 ),
                 const SizedBox(height: 4),
                 Expanded(
-                  child: orders.isEmpty
+                  child: error != null
+                      ? const SizedBox.shrink()
+                      : orders.isEmpty
                       ? Center(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -686,17 +717,31 @@ class _OrderHistoryPanelState extends State<OrderHistoryPanel> {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    Expanded(
-                      child: Text(
-                        '${l('共', 'Total', '共', 'ทั้งหมด')} ${data?['totalCount'] ?? 0} ${l('笔', 'orders', '筆', 'รายการ')}  ·  ${l('订单金额', 'Order total', '訂單金額', 'ยอดคำสั่งซื้อ')} ${money(data?['totalCents'] ?? 0)}',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: Color(0xFF667267),
-                        ),
+                    if (data == null)
+                      const Spacer()
+                    else ...[
+                      summary(
+                        l('订单金额', 'Order total', '訂單金額', 'ยอดคำสั่งซื้อ'),
+                        'totalCents',
                       ),
-                    ),
+                      summary(
+                        l('已付', 'Paid', '已付', 'ชำระแล้ว'),
+                        'paidCents',
+                        forest,
+                      ),
+                      summary(
+                        l('未付', 'Unpaid', '未付', 'ยังไม่ชำระ'),
+                        'dueCents',
+                        const Color(0xFFC74D32),
+                      ),
+                      summary(
+                        l('已退款', 'Refunded', '已退款', 'คืนแล้ว'),
+                        'refundCents',
+                        const Color(0xFF8E5273),
+                      ),
+                    ],
                     IconButton(
-                      onPressed: busy || page == 0
+                      onPressed: data == null || page == 0
                           ? null
                           : () {
                               page--;
@@ -709,7 +754,9 @@ class _OrderHistoryPanelState extends State<OrderHistoryPanel> {
                       ),
                     ),
                     Text(
-                      '${page + 1} / ${(((data?['totalCount'] as int? ?? 0) + 19) ~/ 20).clamp(1, 10001)}',
+                      data == null
+                          ? '—'
+                          : '${page + 1} / ${(((data!['totalCount'] as int) + 19) ~/ 20).clamp(1, 10001)}',
                     ),
                     IconButton(
                       onPressed:
@@ -756,6 +803,29 @@ class _OrderHistoryPanelState extends State<OrderHistoryPanel> {
       ],
     );
   }
+
+  Widget summary(String label, String field, [Color color = ink]) => Expanded(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: Color(0xFF667267)),
+        ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            money(data![field]),
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget section(String title) => Padding(
     padding: const EdgeInsets.only(top: 20, bottom: 12),
@@ -866,12 +936,22 @@ class _OrderHistoryPanelState extends State<OrderHistoryPanel> {
                         ],
                       ),
                       const SizedBox(height: 5),
-                      Text(
-                        localized(item['snapshot']['specifications']),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              localized(item['snapshot']['specifications']),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${tr(widget.language, 'billServed')} ${item['servedQuantity']}/${item['quantity']}',
+                            style: const TextStyle(fontSize: 13, color: forest),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       Row(

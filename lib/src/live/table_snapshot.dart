@@ -179,21 +179,44 @@ class AaPartySnapshot {
   AaPartySnapshot(Map<String, dynamic> value)
     : reference = _ref(value['partyRef']),
       capacity = _number(value['capacity']),
+      maleSeats = value['maleSeats'] == null
+          ? null
+          : _number(value['maleSeats']),
+      reservedSeats = (value['reservedSeats'] as List? ?? const [])
+          .map(_number)
+          .toSet(),
       confirmedCount = _number(value['confirmedCount']),
-      admittedCount = _number(value['admittedCount']),
-      participants = (value['participants'] as List)
-          .map((p) => Map<String, dynamic>.from(_object(p)))
-          .toList() {
+      admittedCount = _number(value['admittedCount']) {
+    final participants = value['participants'] as List;
     if (capacity < 1 ||
+        (maleSeats != null && maleSeats! > capacity) ||
+        reservedSeats.any((i) => i >= capacity) ||
         confirmedCount > capacity ||
         admittedCount > confirmedCount ||
         participants.length != confirmedCount) {
       throw const FormatException();
     }
+    for (final member in participants.map(_object)) {
+      // Early table-only assignments have no physical seat number.
+      if (member['seatIndex'] == null) {
+        unnumbered.add(member);
+        continue;
+      }
+      final index = _number(member['seatIndex']);
+      if (index >= capacity ||
+          bySeat.containsKey(index) ||
+          reservedSeats.contains(index)) {
+        throw const FormatException();
+      }
+      bySeat[index] = member;
+    }
   }
   final String reference;
   final int capacity, confirmedCount, admittedCount;
-  final List<Map<String, dynamic>> participants;
+  final int? maleSeats;
+  final Set<int> reservedSeats;
+  final bySeat = <int, Map<String, dynamic>>{};
+  final unnumbered = <Map<String, dynamic>>[];
 }
 
 /// One server transaction/page, not a claim of an atomic all-store snapshot.
